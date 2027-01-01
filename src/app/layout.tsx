@@ -9,14 +9,18 @@ export const metadata: Metadata = {
     "The official digital platform of IEI × ISTE NITTE.",
 };
 
+// Runs before the page is drawn: is a Supabase session saved in this browser?
+const authScript = `try{if(Object.keys(localStorage).some(function(k){return /^sb-.+-auth-token$/.test(k)}))document.documentElement.dataset.auth="in"}catch(e){}`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body>
+        <script dangerouslySetInnerHTML={{ __html: authScript }} />
         <BeyondTheScreen />
         <div className="site-content">
           {children}

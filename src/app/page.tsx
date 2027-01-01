@@ -1,5 +1,6 @@
 
 import MobileNav from "./components/MobileNav";
+import AuthLink from "./components/AuthLink";
 import {
   ArrowDown,
   ArrowRight,
@@ -75,6 +76,7 @@ export default function Home() {
           <a href="#events">Events</a>
           <a href="#team">Our Team</a>
           <a href="#contact">Contact</a>
+          <AuthLink />
         </nav>
 
         <a href="#events" className="nav-cta">
