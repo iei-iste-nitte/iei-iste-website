@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { Menu, X } from "lucide-react";
+import AuthLink from "./AuthLink";
 
 const links = [
   { href: "#home", label: "Home" },
@@ -59,6 +60,7 @@ export default function MobileNav() {
             {link.label}
           </a>
         ))}
+        <AuthLink onClick={() => setOpen(false)} />
       </nav>
     </div>
   );
