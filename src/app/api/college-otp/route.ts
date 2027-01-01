@@ -17,8 +17,14 @@ export async function POST(request: Request) {
   const body = await request.json();
   const email = String(body.email ?? "").trim().toLowerCase();
   if (!/^[^\s@%_\\]+(_[^\s@%\\]*)*@[^\s@%_\\]+\.[^\s@%_\\]+$/.test(email)) return reply("Enter a valid college email.", 400);
-  const { data: rows } = await db.from("profiles").select("id").eq("college_email", email).neq("id", user.id);
-  if (rows?.length) return reply("An account with this college email already exists.", 409);
+  const { data: taken, error: takenError } = await db.rpc("taken_details", {
+    p_usn: String(body.usn ?? ""), p_phone: String(body.phone ?? ""), p_college_email: email, p_me: user.id,
+  });
+  if (takenError) return reply("Run supabase/admin.sql in Supabase.", 500);
+  if (taken.length) {
+    const what = taken[0] === "usn" ? "USN" : taken[0] === "phone" ? "phone number" : "college email";
+    return reply(`An account with this ${what} already exists.`, 409);
+  }
   const { data: old } = await db.from("college_otps").select("*").eq("user_id", user.id).maybeSingle();
 
   if (body.action === "send") {

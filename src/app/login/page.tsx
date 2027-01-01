@@ -30,11 +30,12 @@ export default function Login() {
         throw new Error("Your email is not verified. Sign up again with it to get a new code.");
       if (error?.code === "invalid_credentials")
         throw new Error("Invalid email or password. Try again, or use Forgot password.");
+      if (error?.code === "user_banned") throw new Error("Your account has been disabled. Contact the club admin.");
       if (error) throw error;
       // Home page for members; only an unfinished profile goes to the account page.
       const { data: { user } } = await supabase().auth.getUser();
-      const { data: profile } = await supabase().from("profiles").select("full_name").eq("id", user!.id).single();
-      window.location.assign(profile?.full_name ? "/" : "/account");
+      const { data: profile } = await supabase().from("profiles").select("full_name, role").eq("id", user!.id).single();
+      window.location.assign(profile?.role === "admin" ? "/admin" : profile?.full_name ? "/" : "/account");
     });
   }
 

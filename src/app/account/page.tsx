@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Field, styles, useAction, validEmail } from "../auth/ui";
+import Events from "./Events";
 
 const fields = [
   ["full_name", "Full name"], ["usn", "USN"], ["phone", "Phone number"], ["college", "College"],
@@ -10,7 +11,7 @@ const fields = [
   ["interests", "Areas of interest (optional)"],
 ] as const;
 type Key = (typeof fields)[number][0];
-type Profile = { id: string; email: string; role: string; college_email_verified: string | null; github_username: string | null } & Record<Key, string | null>;
+type Profile = { id: string; email: string; role: string; membership?: string; disabled?: boolean; college_email_verified: string | null; github_username: string | null } & Record<Key, string | null>;
 export default function Account() {
   const [uid, setUid] = useState("");
   const [people, setPeople] = useState<Profile[]>([]);
@@ -24,6 +25,8 @@ export default function Account() {
   const [mailSent, setMailSent] = useState("");
   const [notice, setNotice] = useState("");
   const [loadError, setLoadError] = useState("");
+  const [taken, setTaken] = useState<string[]>([]);
+  const [githubTaken, setGithubTaken] = useState(false);
   const { busy, error, run } = useAction();
   const db = () => supabase();
   const me = people.find((p) => p.id === uid);
@@ -35,6 +38,11 @@ export default function Account() {
     if (p.error) return setLoadError(`Could not load your profile. (${p.error.message})`);
     const mine = (p.data as Profile[]).find((x) => x.id === user.id);
     if (!mine) return setLoadError("No profile found for this account.");
+    if (mine.role === "admin") return window.location.replace("/admin");
+    if (mine.disabled) {
+      await db().auth.signOut();
+      return setLoadError("Your account has been disabled. Contact the club admin.");
+    }
     setUid(user.id);
     if (!mine.full_name) setEditing(true);
     setGithub(user.identities?.find((i) => i.provider === "github")?.identity_data?.user_name ?? "");
@@ -53,9 +61,23 @@ export default function Account() {
     sessionStorage.removeItem("profile-draft");
     const back = new URLSearchParams(window.location.hash.slice(1) || window.location.search);
     const problem = back.get("error_description");
-    if (problem) run(async () => { throw new Error(`GitHub: ${problem}`); });
+    if (problem && /already (linked|exists)/i.test(problem)) setGithubTaken(true);
+    else if (problem) run(async () => { throw new Error(`GitHub: ${problem}`); });
     load().catch((e) => setLoadError(e.message));
   }, []);
+
+  // Check for another account with the same details while the member types.
+  useEffect(() => {
+    if (!uid) return;
+    const timer = setTimeout(async () => {
+      const { data, error } = await db().rpc("taken_details", {
+        p_usn: (form.usn ?? "").trim(), p_phone: (form.phone ?? "").trim(), p_college_email: (form.college_email ?? "").trim(),
+      });
+      setTaken(error ? [] : (data as string[]));
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [uid, form.usn, form.phone, form.college_email]);
+  const labels: Record<string, string> = { usn: "USN", phone: "phone number", college_email: "college email" };
 
   function act(task: () => Promise<string>) {
     setNotice("");
@@ -85,7 +107,7 @@ export default function Account() {
       }
       const { error } = await db().from("profiles").update(v).eq("id", uid).select().single();
       if (error?.code === "23505") {
-        const what = error.message.includes("usn") ? "USN" : error.message.includes("phone") ? "phone number" : "college email";
+        const what = error.message.includes("usn") ? "USN" : error.message.includes("phone") ? "phone number" : error.message.includes("github") ? "GitHub account" : "college email";
         throw new Error(`An account with this ${what} already exists.`);
       }
       check(error);
@@ -104,7 +126,7 @@ export default function Account() {
       const res = await fetch("/api/college-otp", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
-        body: JSON.stringify({ action, email, code: mailCode }),
+        body: JSON.stringify({ action, email, code: mailCode, usn: form.usn?.trim(), phone: form.phone?.trim() }),
       });
       const { message } = await res.json();
       if (!res.ok) throw new Error(message);
@@ -149,7 +171,7 @@ export default function Account() {
     setEditing(false);
   };
 
-  const tabs = ["Profile", ...(me?.role === "admin" ? ["Members"] : [])];
+  const tabs = ["Profile", "Events"];
 
   return (
     <main className={styles.page}>
@@ -169,7 +191,7 @@ export default function Account() {
           <>
             <span className={styles.eyebrow}>MEMBER DASHBOARD</span>
             <h1>Welcome, <span className="gradient-text">{me.full_name?.split(" ")[0] ?? "there"}</span></h1>
-            <p>{me.email} <span className={styles.badge}>{me.role}</span></p>
+            <p>{me.email} <span className={styles.badge}>{me.membership ?? "non-member"}</span></p>
             <nav className="auth-tabs">
               {tabs.map((t) => (
                 <button key={t} className={t === tab ? "active" : ""} onClick={() => { setTab(t); setNotice(""); }}>{t}</button>
@@ -209,7 +231,8 @@ export default function Account() {
                           value={form[k] ?? ""}
                           onChange={(e) => setForm({ ...form, [k]: k === "phone" ? e.target.value.replace(/\D/g, "").slice(0, 10) : e.target.value })}
                         />
-                        {k === "college_email" && verifyRow(mailOk, mailSent === email && !!email, validEmail(email), mailCode, setMailCode, () => collegeOtp("send"), () => collegeOtp("check"))}
+                        {k === "college_email" && verifyRow(mailOk, mailSent === email && !!email, validEmail(email) && !taken.length, mailCode, setMailCode, () => collegeOtp("send"), () => collegeOtp("check"))}
+                        {taken.includes(k) && <p className={styles.error} role="alert">An account with this {labels[k]} already exists.</p>}
                       </div>
                     ),
                   )}
@@ -218,33 +241,22 @@ export default function Account() {
                     {github ? (
                       <span className="auth-verified" role="status">✓ Verified: {github}</span>
                     ) : (
-                      <div className="auth-verify"><button type="button" className="auth-ghost" disabled={busy} onClick={connectGithub}>Connect GitHub</button></div>
+                      <div className="auth-verify"><button type="button" className="auth-ghost" disabled={busy || taken.length > 0} onClick={connectGithub}>Connect GitHub</button></div>
+                    )}
+                    {githubTaken && !github && (
+                      <p className={styles.error} role="alert">An account with this GitHub account already exists. Sign in to a different account on github.com, then connect again.</p>
                     )}
                   </div>
                   {me.full_name && <Field label="Your password (to confirm changes)" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
                   {error && <p className={styles.error} role="alert">{error}</p>}
                   {notice && <p className="auth-ok" role="status">{notice}</p>}
-                  <button className={styles.button} disabled={busy || saved || !mailOk || !github}>Save details</button>
+                  <button className={styles.button} disabled={busy || saved || !mailOk || !github || taken.length > 0}>Save details</button>
                 </form>
                 {me.full_name && <button type="button" className="auth-ghost" onClick={cancel}>Cancel</button>}
               </section>
             )}
 
-            {tab === "Members" && (
-              <section className="auth-panel">
-                <h2>Members ({people.length})</h2>
-                <ul className={styles.list}>
-                  {people.map((p) => (
-                    <li key={p.id}>
-                      <span>
-                        <b>{p.full_name ?? "Profile not completed"}</b><br />
-                        {[p.usn, p.branch, p.year, p.phone, p.email, p.college_email, p.github_username && `GitHub: ${p.github_username}`, p.interests].filter(Boolean).join(" · ")}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
+            {tab === "Events" && <Events member={me.membership === "member"} />}
           </>
         )}
       </div>
