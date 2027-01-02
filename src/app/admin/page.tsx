@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { Field, styles, useAction } from "../auth/ui";
 import Announcements from "../components/Announcements";
 import Gallery from "../components/Gallery";
+import ReminderButton from "../components/ReminderButton";
 
 type Member = Record<"id" | "email" | "role" | "membership", string> & { disabled: boolean } & Record<string, any>;
 type Ev = { id: number; title: string; event_date: string | null; fee: number };
@@ -198,6 +199,7 @@ export default function Admin() {
                             </li>
                           ))}
                         </ul>
+                        <ReminderButton eventId={ev.id} />
                         <button className="auth-ghost" disabled={busy} onClick={(e) => { const b = e.currentTarget; if (b.dataset.sure) change(() => db().from("events").delete().eq("id", ev.id)); else { b.dataset.sure = "1"; b.textContent = "Click again to delete"; } }}>Delete event</button>
                       </details>
                     );
