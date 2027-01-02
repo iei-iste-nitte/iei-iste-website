@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Field, styles, useAction } from "../auth/ui";
+import Announcements from "../components/Announcements";
 
 type Member = Record<"id" | "email" | "role" | "membership", string> & { disabled: boolean } & Record<string, any>;
 type Ev = { id: number; title: string; event_date: string | null; fee: number };
 type Reg = { user_id: string; event_id: number; attended: boolean; paid: boolean };
 type Idea = { id: number; user_id: string; suggestion: string };
 const columns = ["full_name", "membership", "usn", "phone", "email", "college_email", "college", "branch", "year", "github_username", "interests"];
-const tabs = ["Overview", "Users", "Events", "Suggestions"];
+const tabs = ["Overview", "Users", "Events", "Suggestions", "Announcements"];
 
 export default function Admin() {
   const [ready, setReady] = useState(false);
@@ -202,6 +203,8 @@ export default function Admin() {
                   })}
                 </>
               )}
+
+              {tab === "Announcements" && <Announcements admin />}
 
               {tab === "Suggestions" && (
                 <ul className={styles.list}>
