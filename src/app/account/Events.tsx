@@ -11,6 +11,7 @@ export default function Events({ member }: { member: boolean }) {
   const [mine, setMine] = useState<{ event_id: number; attended: boolean; paid: boolean }[]>([]);
   const [idea, setIdea] = useState("");
   const [sent, setSent] = useState(false);
+  const [mailNote, setMailNote] = useState("");
   const { busy, error, run } = useAction();
 
   async function load() {
@@ -32,11 +33,29 @@ export default function Events({ member }: { member: boolean }) {
       await load();
     });
 
+  // Register first, then ask the server to email a confirmation.
+  const register = (eventId: number) =>
+    run(async () => {
+      setMailNote("");
+      const { error } = await supabase().from("event_registrations").insert({ event_id: eventId });
+      if (error) throw new Error(error.message);
+      await load();
+      const { data: { session } } = await supabase().auth.getSession();
+      const res = await fetch("/api/registration-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
+        body: JSON.stringify({ eventId }),
+      });
+      const { message } = await res.json();
+      setMailNote(res.ok ? message : `You are registered, but: ${message}`);
+    });
+
   return (
     <section className="auth-panel">
       <h2>Events</h2>
       {error && <p className={styles.error} role="alert">{error}</p>}
       <p>{member ? "You are a club member, so all events are free." : "You are not a club member. For paid events, pay the fee to a club coordinator, who will confirm it."}</p>
+      {mailNote && <p className="auth-ok" role="status">{mailNote}</p>}
       <ul className={styles.list}>
         {events.map((ev) => {
           const reg = mine.find((r) => r.event_id === ev.id);
@@ -44,9 +63,9 @@ export default function Events({ member }: { member: boolean }) {
             <li key={ev.id}>
               <span>{ev.title}<br /><small>{ev.event_date ?? "Date to be announced"} · {member || !ev.fee ? "Free" : `₹${ev.fee}`}{reg && !member && ev.fee > 0 ? (reg.paid ? " · Paid" : " · Payment pending") : ""}</small></span>
               {reg?.attended ? <span className="auth-verified">✓ Attended</span> : reg?.paid ? <span className="auth-verified">✓ Registered</span> : (
-                <button className="auth-ghost" disabled={busy} onClick={() => change(() => reg
-                  ? supabase().from("event_registrations").delete().eq("event_id", ev.id)
-                  : supabase().from("event_registrations").insert({ event_id: ev.id }))}>
+                <button className="auth-ghost" disabled={busy} onClick={() => reg
+                  ? change(() => supabase().from("event_registrations").delete().eq("event_id", ev.id))
+                  : register(ev.id)}>
                   {reg ? "Cancel registration" : "Register"}
                 </button>
               )}
