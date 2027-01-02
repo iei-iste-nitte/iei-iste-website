@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { styles, useAction } from "../auth/ui";
+import { downloadCertificate } from "@/lib/certificate";
 
 type Ev = { id: number; title: string; event_date: string | null; fee: number };
 
@@ -50,6 +51,16 @@ export default function Events({ member }: { member: boolean }) {
       setMailNote(res.ok ? message : `You are registered, but: ${message}`);
     });
 
+  // The name on the certificate comes from the member's own profile.
+  const certificate = (ev: Ev) =>
+    run(async () => {
+      const { data: { user } } = await supabase().auth.getUser();
+      const { data, error } = await supabase().from("profiles").select("full_name").eq("id", user?.id ?? "").single();
+      if (error) throw new Error(error.message);
+      if (!data.full_name) throw new Error("Add your full name in the Profile tab first.");
+      await downloadCertificate(data.full_name, ev.title, ev.event_date);
+    });
+
   return (
     <section className="auth-panel">
       <h2>Events</h2>
@@ -62,7 +73,7 @@ export default function Events({ member }: { member: boolean }) {
           return (
             <li key={ev.id}>
               <span>{ev.title}<br /><small>{ev.event_date ?? "Date to be announced"} · {member || !ev.fee ? "Free" : `₹${ev.fee}`}{reg && !member && ev.fee > 0 ? (reg.paid ? " · Paid" : " · Payment pending") : ""}</small></span>
-              {reg?.attended ? <span className="auth-verified">✓ Attended</span> : reg?.paid ? <span className="auth-verified">✓ Registered</span> : (
+              {reg?.attended ? <button className="auth-ghost" disabled={busy} onClick={() => certificate(ev)}>Download certificate</button> : reg?.paid ? <span className="auth-verified">✓ Registered</span> : (
                 <button className="auth-ghost" disabled={busy} onClick={() => reg
                   ? change(() => supabase().from("event_registrations").delete().eq("event_id", ev.id))
                   : register(ev.id)}>
