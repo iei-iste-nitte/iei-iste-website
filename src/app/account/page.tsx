@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { Field, styles, useAction, validEmail } from "../auth/ui";
 import Events from "./Events";
 import Announcements from "../components/Announcements";
+import Gallery from "../components/Gallery";
 
 const fields = [
   ["full_name", "Full name"], ["usn", "USN"], ["phone", "Phone number"], ["college", "College"],
@@ -172,7 +173,7 @@ export default function Account() {
     setEditing(false);
   };
 
-  const tabs = ["Profile", "Events", "Announcements"];
+  const tabs = ["Profile", "Events", "Announcements", "Gallery"];
 
   return (
     <main className={styles.page}>
@@ -259,6 +260,7 @@ export default function Account() {
 
             {tab === "Events" && <Events member={me.membership === "member"} />}
             {tab === "Announcements" && <Announcements />}
+            {tab === "Gallery" && <Gallery />}
           </>
         )}
       </div>
