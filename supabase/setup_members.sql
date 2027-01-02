@@ -83,3 +83,4 @@ create policy "read ideas" on public.event_suggestions for select to authenticat
 drop policy if exists "add idea" on public.event_suggestions;
 create policy "add idea" on public.event_suggestions for insert to authenticated with check (user_id = auth.uid());
 notify pgrst, 'reload schema';
+grant select on public.events, public.event_registrations to service_role;
